@@ -1,0 +1,364 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 7 && code.size() <= 16 && code.matches('^WC-[A-Z0-9]{4,8}$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isPlanOwner(planId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/recoveryPlans/$(planId))
+        && get(/databases/$(database)/documents/recoveryPlans/$(planId)).data.ownerId == request.auth.uid;
+    }
+
+    function isLinkedCaregiver(planId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/careConnections/$(planId + '_' + request.auth.uid));
+    }
+
+    function isPlanParticipant(planId) {
+      return isPlanOwner(planId) || isLinkedCaregiver(planId);
+    }
+
+    // Validation Blueprints (called on both create and update)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'role', 'xp', 'streakCount',
+          'lastCompletedDate', 'graceShieldWeek', 'totalCompletedTasks',
+          'badges', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'role', 'xp', 'streakCount',
+          'lastCompletedDate', 'graceShieldWeek', 'totalCompletedTasks',
+          'badges', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isBoundedString(data.displayName, 1, 100)
+        && isBoundedString(data.email, 3, 160)
+        && data.role in ['patient', 'caregiver']
+        && data.xp is number && data.xp >= 0 && data.xp <= 1000000
+        && data.streakCount is number && data.streakCount >= 0 && data.streakCount <= 3650
+        && isBoundedString(data.lastCompletedDate, 0, 20)
+        && isBoundedString(data.graceShieldWeek, 0, 20)
+        && data.totalCompletedTasks is number && data.totalCompletedTasks >= 0 && data.totalCompletedTasks <= 100000
+        && data.badges is list && data.badges.size() <= 20
+        && (data.badges.size() == 0 || data.badges[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecoveryPlan(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'patientLabel', 'facilityName', 'dischargeDate',
+          'rawTranscript', 'verified', 'verifiedByName', 'joinCode', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'patientLabel', 'facilityName', 'dischargeDate',
+          'rawTranscript', 'verified', 'verifiedByName', 'joinCode', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isBoundedString(data.title, 1, 120)
+        && isBoundedString(data.patientLabel, 0, 100)
+        && isBoundedString(data.facilityName, 0, 140)
+        && isBoundedString(data.dischargeDate, 0, 30)
+        && isBoundedString(data.rawTranscript, 0, 15000)
+        && data.verified is bool
+        && isBoundedString(data.verifiedByName, 0, 100)
+        && isValidJoinCode(data.joinCode)
+        && data.status in ['draft', 'active', 'archived']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChecklistItem(data, planId) {
+      return data.keys().hasAll([
+          'planId', 'ownerId', 'category', 'text', 'sourceExcerpt',
+          'scheduleSlot', 'dueDate', 'dueTime', 'reminderEnabled', 'verified',
+          'completed', 'completedAt', 'xpValue', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'planId', 'ownerId', 'category', 'text', 'sourceExcerpt',
+          'scheduleSlot', 'dueDate', 'dueTime', 'reminderEnabled', 'verified',
+          'completed', 'completedAt', 'xpValue', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.planId == planId
+        && isValidId(data.planId)
+        && isValidId(data.ownerId)
+        && data.category in ['medication', 'appointment', 'activity', 'diet', 'wound_care', 'warning_sign', 'other']
+        && isBoundedString(data.text, 1, 600)
+        && isBoundedString(data.sourceExcerpt, 0, 600)
+        && data.scheduleSlot in ['morning', 'afternoon', 'evening', 'bedtime', 'appointment', 'as_needed', 'warning']
+        && isBoundedString(data.dueDate, 0, 30)
+        && isBoundedString(data.dueTime, 0, 20)
+        && data.reminderEnabled is bool
+        && data.verified is bool
+        && data.completed is bool
+        && isBoundedString(data.completedAt, 0, 40)
+        && data.xpValue is number && data.xpValue >= 0 && data.xpValue <= 100
+        && isBoundedString(data.notes, 0, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCareNudge(data, planId) {
+      return data.keys().hasAll(['planId', 'senderUid', 'senderName', 'senderRole', 'message', 'createdAt'])
+        && data.keys().hasOnly(['planId', 'senderUid', 'senderName', 'senderRole', 'message', 'createdAt'])
+        && data.planId == planId
+        && data.senderUid == request.auth.uid
+        && isValidId(data.planId)
+        && isValidId(data.senderUid)
+        && isBoundedString(data.senderName, 1, 100)
+        && data.senderRole in ['patient', 'caregiver']
+        && isBoundedString(data.message, 1, 280)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCareInvite(data, joinCode) {
+      return data.keys().hasAll(['joinCode', 'planId', 'ownerId', 'planTitle', 'active', 'createdAt'])
+        && data.keys().hasOnly(['joinCode', 'planId', 'ownerId', 'planTitle', 'active', 'createdAt'])
+        && data.joinCode == joinCode
+        && isValidJoinCode(data.joinCode)
+        && isValidId(data.planId)
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isBoundedString(data.planTitle, 1, 120)
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCareConnection(data, connectionId) {
+      return data.keys().hasAll(['planId', 'ownerId', 'caregiverUid', 'caregiverName', 'planTitle', 'joinCode', 'createdAt'])
+        && data.keys().hasOnly(['planId', 'ownerId', 'caregiverUid', 'caregiverName', 'planTitle', 'joinCode', 'createdAt'])
+        && connectionId == data.planId + '_' + data.caregiverUid
+        && isValidId(data.planId)
+        && isValidId(data.ownerId)
+        && isValidId(data.caregiverUid)
+        && data.caregiverUid == request.auth.uid
+        && isBoundedString(data.caregiverName, 1, 100)
+        && isBoundedString(data.planTitle, 1, 120)
+        && isValidJoinCode(data.joinCode)
+        && data.createdAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII isolated to owner only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && userId == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'role', 'xp', 'streakCount', 'lastCompletedDate',
+          'graceShieldWeek', 'totalCompletedTasks', 'badges', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // 2. Recovery Plans
+    match /recoveryPlans/{planId} {
+      allow get: if isSignedIn()
+        && isValidId(planId)
+        && (existing().ownerId == request.auth.uid || isLinkedCaregiver(planId));
+
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidRecoveryPlan(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status in ['draft', 'active']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(planId)
+        && isValidRecoveryPlan(incoming())
+        && existing().ownerId == request.auth.uid
+        && existing().status != 'archived'
+        && incoming().ownerId == existing().ownerId
+        && incoming().joinCode == existing().joinCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Edit draft details or verify & activate plan
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'patientLabel', 'facilityName', 'dischargeDate',
+            'verified', 'verifiedByName', 'status', 'updatedAt'
+          ])
+          ||
+          // Action: Archive completed plan (terminal)
+          (incoming().status == 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(planId)
+        && existing().ownerId == request.auth.uid;
+
+      // 3. Checklist Items (subcollection gated by parent plan participation)
+      match /items/{itemId} {
+        allow get: if isSignedIn()
+          && isValidId(planId)
+          && isValidId(itemId)
+          && isPlanParticipant(planId);
+
+        allow list: if isSignedIn() && isPlanParticipant(planId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(planId)
+          && isValidId(itemId)
+          && isValidChecklistItem(incoming(), planId)
+          && incoming().ownerId == request.auth.uid
+          && isPlanOwner(planId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(planId)
+          && isValidId(itemId)
+          && isValidChecklistItem(incoming(), planId)
+          && incoming().planId == existing().planId
+          && incoming().ownerId == existing().ownerId
+          && incoming().sourceExcerpt == existing().sourceExcerpt
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Tier 1 (Plan Owner): edit, verify, toggle reminders/completion, add notes
+            (isPlanOwner(planId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'category', 'text', 'scheduleSlot', 'dueDate', 'dueTime',
+              'reminderEnabled', 'verified', 'completed', 'completedAt',
+              'notes', 'updatedAt'
+            ]))
+            ||
+            // Tier 2 (Linked Caregiver): can only mark completion or add supportive note
+            (isLinkedCaregiver(planId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'completed', 'completedAt', 'notes', 'updatedAt'
+            ]))
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(planId)
+          && isValidId(itemId)
+          && isPlanOwner(planId);
+      }
+
+      // 4. CareCircle Nudges (subcollection gated by plan participation)
+      match /nudges/{nudgeId} {
+        allow get: if isSignedIn()
+          && isValidId(planId)
+          && isValidId(nudgeId)
+          && isPlanParticipant(planId);
+
+        allow list: if isSignedIn() && isPlanParticipant(planId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(planId)
+          && isValidId(nudgeId)
+          && isValidCareNudge(incoming(), planId)
+          && isPlanParticipant(planId)
+          && incoming().createdAt == request.time;
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 5. CareInvites (minimal join code lookup — get only, NO list)
+    match /careInvites/{joinCode} {
+      allow get: if isSignedIn() && isValidJoinCode(joinCode);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidJoinCode(joinCode)
+        && isValidCareInvite(incoming(), joinCode)
+        && isPlanOwner(incoming().planId)
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidJoinCode(joinCode)
+        && isValidCareInvite(incoming(), joinCode)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().planId == existing().planId
+        && incoming().joinCode == existing().joinCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'planTitle']);
+
+      allow delete: if isVerifiedUser()
+        && isValidJoinCode(joinCode)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. CareConnections (caregiver presents active joinCode to link)
+    match /careConnections/{connectionId} {
+      allow get: if isSignedIn()
+        && isValidId(connectionId)
+        && (existing().caregiverUid == request.auth.uid || existing().ownerId == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && (existing().caregiverUid == request.auth.uid || existing().ownerId == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(connectionId)
+        && isValidCareConnection(incoming(), connectionId)
+        && exists(/databases/$(database)/documents/careInvites/$(incoming().joinCode))
+        && get(/databases/$(database)/documents/careInvites/$(incoming().joinCode)).data.active == true
+        && get(/databases/$(database)/documents/careInvites/$(incoming().joinCode)).data.planId == incoming().planId
+        && get(/databases/$(database)/documents/careInvites/$(incoming().joinCode)).data.ownerId == incoming().ownerId
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isValidId(connectionId)
+        && (existing().caregiverUid == request.auth.uid || existing().ownerId == request.auth.uid);
+    }
+  }
+}

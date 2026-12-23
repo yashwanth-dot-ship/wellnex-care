@@ -1,0 +1,391 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile and recovery gamification progress for a WELLNEX CARE patient or caregiver.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in CareCircle check-ins.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Private account email address (owner-only read).",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["patient", "caregiver"],
+          "description": "Primary role chosen by the user."
+        },
+        "xp": {
+          "type": "number",
+          "description": "Total Wellness XP earned from verified follow-up completions."
+        },
+        "streakCount": {
+          "type": "number",
+          "description": "Current consecutive recovery day streak."
+        },
+        "lastCompletedDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD of the most recent completed task.",
+          "maxLength": 20
+        },
+        "graceShieldWeek": {
+          "type": "string",
+          "description": "ISO week string when a compassionate rest-day shield was last used.",
+          "maxLength": 20
+        },
+        "totalCompletedTasks": {
+          "type": "number",
+          "description": "Cumulative count of completed verified tasks."
+        },
+        "badges": {
+          "type": "array",
+          "description": "Bounded list of unlocked milestone badge IDs (max 20)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "role",
+        "xp",
+        "streakCount",
+        "lastCompletedDate",
+        "graceShieldWeek",
+        "totalCompletedTasks",
+        "badges",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecoveryPlan": {
+      "title": "RecoveryPlan",
+      "description": "A discharge summary converted into a verified hospital-to-home recovery checklist.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Owner UID who created and verified the plan.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Plain title for this recovery plan.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "patientLabel": {
+          "type": "string",
+          "description": "Optional non-sensitive label for the patient (e.g. Self or Dad).",
+          "maxLength": 100
+        },
+        "facilityName": {
+          "type": "string",
+          "description": "Hospital or clinic name printed on the discharge sheet.",
+          "maxLength": 140
+        },
+        "dischargeDate": {
+          "type": "string",
+          "description": "Discharge date printed on the summary.",
+          "maxLength": 30
+        },
+        "rawTranscript": {
+          "type": "string",
+          "description": "Verbatim OCR transcript preserved for patient/caregiver verification.",
+          "maxLength": 15000
+        },
+        "verified": {
+          "type": "boolean",
+          "description": "True once a patient or caregiver has explicitly verified extracted items."
+        },
+        "verifiedByName": {
+          "type": "string",
+          "description": "Name of person who verified the discharge sheet.",
+          "maxLength": 100
+        },
+        "joinCode": {
+          "type": "string",
+          "description": "CareCircle invite code for family sharing.",
+          "maxLength": 16,
+          "pattern": "^WC-[A-Z0-9]{4,8}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "archived"],
+          "description": "Lifecycle status of the recovery plan."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "patientLabel",
+        "facilityName",
+        "dischargeDate",
+        "rawTranscript",
+        "verified",
+        "verifiedByName",
+        "joinCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChecklistItem": {
+      "title": "ChecklistItem",
+      "description": "A single verbatim extracted instruction or follow-up appointment inside a RecoveryPlan.",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "category": {
+          "type": "string",
+          "enum": ["medication", "appointment", "activity", "diet", "wound_care", "warning_sign", "other"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "sourceExcerpt": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "scheduleSlot": {
+          "type": "string",
+          "enum": ["morning", "afternoon", "evening", "bedtime", "appointment", "as_needed", "warning"]
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "dueTime": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "reminderEnabled": {
+          "type": "boolean"
+        },
+        "verified": {
+          "type": "boolean"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "xpValue": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "planId",
+        "ownerId",
+        "category",
+        "text",
+        "sourceExcerpt",
+        "scheduleSlot",
+        "dueDate",
+        "dueTime",
+        "reminderEnabled",
+        "verified",
+        "completed",
+        "completedAt",
+        "xpValue",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CareNudge": {
+      "title": "CareNudge",
+      "description": "Encouraging CareCircle message or check-in shared between patient and linked caregiver.",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "senderRole": {
+          "type": "string",
+          "enum": ["patient", "caregiver"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 280
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["planId", "senderUid", "senderName", "senderRole", "message", "createdAt"]
+    },
+    "CareInvite": {
+      "title": "CareInvite",
+      "description": "Minimal non-sensitive lookup record mapping a CareCircle join code to a recovery plan ID.",
+      "type": "object",
+      "properties": {
+        "joinCode": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^WC-[A-Z0-9]{4,8}$"
+        },
+        "planId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "planTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["joinCode", "planId", "ownerId", "planTitle", "active", "createdAt"]
+    },
+    "CareConnection": {
+      "title": "CareConnection",
+      "description": "Verified link granting a caregiver participant access to a patient's recovery plan.",
+      "type": "object",
+      "properties": {
+        "planId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caregiverUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "caregiverName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "planTitle": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "joinCode": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^WC-[A-Z0-9]{4,8}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["planId", "ownerId", "caregiverUid", "caregiverName", "planTitle", "joinCode", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile with email and recovery gamification progress."
+    },
+    "/recoveryPlans/{planId}": {
+      "schema": { "$ref": "#/entities/RecoveryPlan" },
+      "description": "Discharge summary recovery plans owned by patients and readable by linked CareCircle caregivers."
+    },
+    "/recoveryPlans/{planId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ChecklistItem" },
+      "description": "Verbatim discharge checklist items and follow-up appointments belonging to a plan."
+    },
+    "/recoveryPlans/{planId}/nudges/{nudgeId}": {
+      "schema": { "$ref": "#/entities/CareNudge" },
+      "description": "CareCircle family encouragement check-ins for a recovery plan."
+    },
+    "/careInvites/{joinCode}": {
+      "schema": { "$ref": "#/entities/CareInvite" },
+      "description": "Non-sensitive CareCircle join code lookup table (get-only, no list queries)."
+    },
+    "/careConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/CareConnection" },
+      "description": "CareCircle link records keyed by {planId}_{caregiverUid}."
+    }
+  }
+}

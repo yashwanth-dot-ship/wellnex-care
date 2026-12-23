@@ -1,0 +1,6 @@
+{
+  "name": "WELLNEX CARE",
+  "description": "Hospital-to-home recovery support that turns verified discharge summaries into organized follow-up checklists, reminders, CareCircle family check-ins, and compassionate recovery milestones without interpreting medical instructions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
